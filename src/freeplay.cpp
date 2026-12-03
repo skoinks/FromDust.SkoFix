@@ -2,6 +2,7 @@
 // like challenges, so that story progress is not involved; challenge results are not kept. Rules, villagers and their
 // landmarks are off, all powers and natural events on.
 #include "common.h"
+#include <intrin.h>
 #include <math.h>
 #include <stdarg.h>
 
@@ -27,21 +28,37 @@ static bool Position(float* pos) {                  // of the pointer, in the wo
 
 // ---- powers ------------------------------------------------------------------------------------
 // The game has four slots at manager+4dc, 18 bytes each: power (-1 none), statue, time, duration,
-// number, flags (1 ready, 2 active, 4 shown). Manager+62c bit 1: powers do not run out. Twelve keys
+// number, flags (1 ready, 2 active, 4 shown). Manager+62c bit 1: powers do not run out. Eleven keys
 // share them: a key puts its power in a free slot and switches it on when the game has made it ready.
 // Tap or hold the fifth and fourth action (Shift, X) to use powers 14 to 17.
 static const struct { int vk; const char* key; int power; const char* label; } kPowers[] = {
     { '1', "1", 14, "Sand" }, { '2', "2", 15, "Lava" }, { '3', "3", 16, "Water" }, { '4', "4", 17, "Plants" },
-    { '5', "5", 0, "Jellify water" }, { '6', "6", 7, "Evaporate water" }, { '7', "7", 8, "Slow fire" }, { '8', "8", 1, "Bigger sphere" },
-    { '9', "9", 2, "Infinite earth" }, { '0', "0", 4, "Black hole" }, { VK_OEM_MINUS, "-", 3, "Caldera" }, { VK_OEM_PLUS, "=", 6, "Inverse caldera" },
+    { '5', "5", 0, "Jellify water" }, { '6', "6", 7, "Evaporate water" }, { '7', "7", 1, "Bigger sphere" },
+    { '8', "8", 2, "Infinite earth" }, { '9', "9", 4, "Black hole" }, { '0', "0", 3, "Caldera" }, { VK_OEM_MINUS, "-", 6, "Inverse caldera" },
 };
 enum { POWERS = sizeof kPowers / sizeof *kPowers };
-static const struct { int power; const char* key[4]; const char* text[4]; } kUses[] = {   // of the active power
+static const struct { int power; const char* key[4]; const char* text[4]; } kUses[] = {   // of the active powers
     { 14, { "Shift", "hold Shift", "X", "hold X" }, { "small mountain", "big mountain", "small caldera", "big caldera" } },
     { 15, { "Shift", "hold Shift", "X", "hold X" }, { "lava source", "volcano", "remove volcano or source", "crater" } },
-    { 16, { "Shift", "X", "hold X" }, { "water source", "remove water source", "tsunami" } },
-    { 17, { "hold Shift", "X", "hold X" }, { "remove tree", "tree", "add plants" } },
+    { 16, { "Shift", "hold Shift", "X" }, { "water source", "tsunami", "remove water source" } },
+    { 17, { "Shift", "hold Shift", "X", "hold X" }, { "tree, or the next kind on a tree", "add plants", "remove tree", "remove plants" } },
 };
+// The plants power plants manager+600, and on a tree replaces it with the next of these.
+static const struct { int species; const char* name; } kTrees[] = {
+    { 0x18000002, "fire tree" }, { 0x18000003, "water tree" }, { 0x18000004, "explosive tree" },
+};
+enum { TREES = sizeof kTrees / sizeof *kTrees };
+static bool g_tree;                  // T pressed
+static int Tree(uintptr_t spm) {
+    for (int i = 0; i < TREES; i++)
+        if (At<int>(spm + 0x600) == kTrees[i].species) return i;
+    return -1;
+}
+static void NextTree(uintptr_t spm) {
+    int i = (Tree(spm) + 1) % TREES;
+    At<int>(spm + 0x600) = kTrees[i].species;
+    Log("[freeplay] tree %x, %s", kTrees[i].species, kTrees[i].name);
+}
 static int g_power = -1;             // key pressed
 static int g_pending = -1, g_wait;   // slot to switch on, updates left
 static uintptr_t Slot(uintptr_t spm, int i) { return spm + 0x4dc + i * 0x18; }
@@ -191,15 +208,15 @@ static __declspec(naked) void hLast() {
 // [game+28] sequence manager: sequences +4, count +8, each +1c bit 0 = on. Its update (100a23d0) runs
 // them and then the actions started directly (100a2640). Actions are made by name (10099640);
 // vtable +8 sets the position, +c is the duration.
-// The random sources and tsunamis need settings that maps may lack, so these use those of the powers.
+// Sources and tsunamis are the water and lava powers' own.
 static const struct { const char* name; bool placed; const char* label; } kEvents[] = {
     { "GlobalRain", false, "Rain" }, { "RandomVolcano", true, "Volcano" }, { "RandomCaldeira", true, "Caldera" },
-    { "RandomCrack", true, "Crack" }, { nullptr, true, "Water source" }, { nullptr, true, "Lava source" }, { "Tsunami", false, "Tsunami" },
+    { "RandomCrack", true, "Crack" },
 };
-enum { EVENTS = sizeof kEvents / sizeof *kEvents, CLEAR = EVENTS, RAIN = 0, WATER = 4, LAVA = 5, TSUNAMI = 6 };
-// Started actions, and sources by their handle. The manager drops actions from its list (+18, count
-// +1c) when they end, but nobody deletes them, so the pointers stay valid.
-static struct { uintptr_t action; unsigned handle; int kind; } g_run[64];
+enum { EVENTS = sizeof kEvents / sizeof *kEvents, CLEAR = EVENTS, RAIN = 0 };
+// Started actions. The manager drops actions from its list (+18, count +1c) when they end, but nobody
+// deletes them, so the pointers stay valid.
+static struct { uintptr_t action; int kind; } g_run[64];
 static int g_runs;
 static uintptr_t Entity(unsigned handle) {
     return ((uintptr_t(__thiscall*)(uintptr_t, unsigned*))Dust(0x1000fd00))(At<uintptr_t>(Dust(0x10180a58)), &handle);
@@ -210,9 +227,7 @@ static void Prune(uintptr_t manager) {
     int kept = 0;
     for (int i = 0; i < g_runs; i++) {
         bool runs = false;
-        if (g_run[i].action) {
-            for (unsigned k = 0; list && k < n; k++) runs |= list[k] == g_run[i].action;
-        } else runs = Entity(g_run[i].handle) != 0;
+        for (unsigned k = 0; list && k < n; k++) runs |= list[k] == g_run[i].action;
         if (runs) g_run[kept++] = g_run[i];
     }
     g_runs = kept;
@@ -220,44 +235,14 @@ static void Prune(uintptr_t manager) {
 static void Clear(uintptr_t manager) {
     Prune(manager);
     Log("[freeplay] stopping %d events", g_runs);
-    auto spm = At<uintptr_t>(Game() + 0x54);
     for (int i = 0; i < g_runs; i++) {
         __try {
-            if (g_run[i].action) ((void(__thiscall*)(uintptr_t, uintptr_t))Dust(0x100a2350))(manager, g_run[i].action);   // stops and removes it
-            else if (auto e = Entity(g_run[i].handle)) {
-                At<unsigned>(e + 0xf4) |= 8;                  // remove
-                auto& count = At<unsigned>(spm + 0x5b4 + (g_run[i].kind == WATER ? 8 : 4) * 4);
-                if (count) count--;
-            }
+            ((void(__thiscall*)(uintptr_t, uintptr_t))Dust(0x100a2350))(manager, g_run[i].action);   // stops and removes it
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             Log("[freeplay] stopping %s raised %08x", kEvents[g_run[i].kind].label, GetExceptionCode());
         }
     }
     g_runs = 0;
-}
-// Settings of the source powers, manager+204 (lava) and +214 (water): flow, and three numbers for
-// what comes out.
-static uintptr_t Source(int n, float* pos) {
-    auto spm = At<uintptr_t>(Game() + 0x54);
-    if (!spm) return 0;
-    auto p = reinterpret_cast<int*>(spm + (n == WATER ? 0x214 : 0x204));
-    Log("[freeplay] %s at %.1f %.1f %.1f: flow %.3f, %d %d %d", kEvents[n].label, pos[0], pos[1], pos[2], *(float*)p, p[1], p[2], p[3]);
-    auto e = ((uintptr_t(__thiscall*)(uintptr_t, int*, float*))Dust(0x1012ace0))(spm, p, pos);
-    if (e) At<unsigned>(spm + 0x5b4 + (n == WATER ? 8 : 4) * 4)++;
-    return e;
-}
-// Amount, height and side of the tsunami power, manager+32c. Sides are 1 to 8 around the map.
-static void Tsunami(uintptr_t a, float* pos) {
-    static const int side[3][3] = { { 1, 2, 3 }, { 8, 0, 4 }, { 7, 6, 5 } };
-    auto spm = At<uintptr_t>(Game() + 0x54);
-    float r = sqrtf(pos[0] * pos[0] + pos[1] * pos[1]), x = r > 1 ? pos[0] / r : 0, y = r > 1 ? pos[1] / r : 1;
-    int sx = x < -0.38f ? 0 : x > 0.38f ? 2 : 1, sy = y < -0.38f ? 0 : y > 0.38f ? 2 : 1;
-    At<float>(a + 0xc) = 50;
-    At<int>(a + 0x1c) = spm ? At<int>(spm + 0x32c) : 0;
-    At<float>(a + 0x20) = spm ? At<float>(spm + 0x330) : 0;
-    At<int>(a + 0x24) = side[sx][sy];
-    At<unsigned>(a + 0x28) |= 1;
-    Log("[freeplay] tsunami from side %d, %d, height %.2f, the map's side %d", side[sx][sy], At<int>(a + 0x1c), At<float>(a + 0x20), spm ? At<int>(spm + 0x334) : 0);
 }
 static void Launch(uintptr_t manager, int n) {
     Prune(manager);
@@ -265,14 +250,6 @@ static void Launch(uintptr_t manager, int n) {
     __try {
         float pos[3];
         if (!Position(pos)) return;
-        if (!kEvents[n].name) {
-            auto e = Source(n, pos);
-            if (!e) return;
-            g_run[g_runs].action = 0;
-            g_run[g_runs].handle = At<unsigned>(e + 0x54);
-            g_run[g_runs++].kind = n;
-            return;
-        }
         auto a = ((uintptr_t(__cdecl*)(const char*))Dust(0x10099640))(kEvents[n].name);
         Log("[freeplay] event %s at %.1f %.1f %.1f%s", kEvents[n].name, pos[0], pos[1], pos[2], a ? "" : ", unknown");
         if (!a) return;
@@ -281,7 +258,6 @@ static void Launch(uintptr_t manager, int n) {
             At<float>(a + 0xc) = 20;
             At<float>(a + 0x1c) = 0.05f;
         }
-        if (n == TSUNAMI) Tsunami(a, pos);
         ((void(__thiscall*)(uintptr_t, uintptr_t))Dust(0x100a2640))(manager, a);
         g_run[g_runs].action = a;
         g_run[g_runs++].kind = n;
@@ -372,7 +348,7 @@ static void RestorePeople() {
 }
 
 // ---- panel ---------------------------------------------------------------------------------------
-static PanelLine g_lines[40];
+static PanelLine g_lines[48];
 static int g_lineCount;
 static void Line(int style, const char* key, const char* text, ...) {
     if (g_lineCount == sizeof g_lines / sizeof *g_lines) return;
@@ -391,12 +367,11 @@ static void Panel(uintptr_t manager) {
     g_lineCount = 0;
     Line(PANEL_DIM, "F4", "hide or show this");
     Line(PANEL_HEAD, "", "Powers");
-    int active = -1;
-    for (auto& p : kPowers) {
-        bool on = false;
-        for (int i = 0; i < 4; i++) on |= At<int>(Slot(spm, i)) == p.power && (At<unsigned>(Slot(spm, i) + 0x14) & 2);
-        if (on) active = p.power;
-        Line(on ? PANEL_ON : PANEL_TEXT, p.key, on ? "%s  (on)" : "%s", p.label);
+    bool active[POWERS] = {};
+    for (int k = 0; k < POWERS; k++) {
+        auto& p = kPowers[k];
+        for (int i = 0; i < 4; i++) active[k] |= At<int>(Slot(spm, i)) == p.power && (At<unsigned>(Slot(spm, i) + 0x14) & 2);
+        Line(active[k] ? PANEL_ON : PANEL_TEXT, p.key, active[k] ? "%s  (on)" : "%s", p.label);
     }
     Line(PANEL_TEXT, "", "");
     Line(PANEL_HEAD, "", "Events (number pad)");
@@ -409,11 +384,20 @@ static void Panel(uintptr_t manager) {
         else Line(PANEL_TEXT, key, "%s", kEvents[i].label);
     }
     Line(g_runs ? PANEL_TEXT : PANEL_DIM, "0", "stop all events");
-    for (auto& u : kUses) {
-        if (u.power != active) continue;
-        Line(PANEL_TEXT, "", "");
-        Line(PANEL_HEAD, "", "Use it");
-        for (int i = 0; i < 4 && u.key[i]; i++) Line(PANEL_ON, u.key[i], "%s", u.text[i]);
+    bool gap = false;
+    for (int k = 0; k < POWERS; k++) {
+        if (!active[k]) continue;
+        for (auto& u : kUses) {
+            if (u.power != kPowers[k].power) continue;
+            if (!gap) Line(PANEL_TEXT, "", "");
+            gap = true;
+            Line(PANEL_HEAD, "", "%s", kPowers[k].label);
+            for (int i = 0; i < 4 && u.key[i]; i++) Line(PANEL_ON, u.key[i], "%s", u.text[i]);
+            if (u.power == 17) {
+                int tree = Tree(spm);
+                Line(PANEL_ON, "T", "kind: %s", tree < 0 ? "other" : kTrees[tree].name);
+            }
+        }
     }
     PanelShow(g_lines, g_lineCount);
 }
@@ -434,12 +418,14 @@ static void __fastcall hSequence(uintptr_t self, void* edx, float dt) {
                 Log("[freeplay] layers now %x", At<unsigned>(cursor + 0x7dc));
             }
             Powers();
+            if (g_tree) NextTree(At<uintptr_t>(Game() + 0x54));
             Villagers();
             if (g_event == CLEAR) Clear(self);
             else if (g_event >= 0) Launch(self, g_event);
             Panel(self);
         }
         g_event = -1;
+        g_tree = false;
     }
     oSequence(self, edx, dt);
 }
@@ -491,22 +477,40 @@ static void __fastcall hList(uintptr_t self, void* edx) {
     oList(self, edx);
 }
 
+// The caldera's effect (its species' first or second) shows as debug particles. Skipped in the
+// sandbox: jne becomes jmp.
+static void CalderaEffect(bool on) {
+    auto va = Dust(0x10058fdf);
+    uint8_t b = on ? 0x75 : 0xeb;
+    if (BytesMatch(va + 1, "1f 83 be c8 01 00 00 0a") && (At<uint8_t>(va) == 0x75 || At<uint8_t>(va) == 0xeb) && At<uint8_t>(va) != b)
+        WriteMem(va, &b, 1);
+}
+
+// The restart in the pause menu starts the map's own index again: the challenge, or the story map
+// started as one.
 typedef void(__cdecl* StartT)(int, int, int);
 static StartT oStart;
+static int g_started = -1;           // menu index of the sandbox map
 static void __cdecl hStart(int index, int story, int resume) {
+    bool restart = (uintptr_t)_ReturnAddress() == Dust(0x1001e3d8);
     g_active = g_list && !story;
     Restore();
     RestorePeople();
+    CalderaEffect(!g_active);
+    if (g_active && restart && g_started >= 0) index = g_started;
+    g_started = -1;
     if (!g_active) { oStart(index, story, resume); return; }
     g_playing = g_ready = false;
     g_runs = 0;
     g_power = g_pending = g_event = -1;
+    g_tree = false;
     unsigned stories;
     {
         Maps m;
         stories = m.stories;
         if (!m.list) g_active = false;
         else if (index >= 0 && (unsigned)index < At<unsigned>(m.list + 0x30)) {
+            g_started = index;
             auto name = At<const char*>(At<uintptr_t>(m.list + 0x2c) + index * 28);
             Log("[freeplay] starting %s %d: %s", (unsigned)index < stories ? "story map" : "challenge",
                 (unsigned)index < stories ? index + 1 : index - stories + 1, name ? name : "");
@@ -558,10 +562,10 @@ static void __fastcall hForget(uintptr_t self, void*) {
     }
 }
 
-// Main menu: F3 lists the story maps in the challenge menu, or the challenges. In a sandbox map: F4
-// hides the panel, 1 to = are powers, number pad 1 to 7 natural events, 0 stops them.
+// Main menu: F3 lists every map in the challenge menu, or the challenges. In a sandbox map: F4 hides
+// the panel, 1 to - are powers, T the kind of tree, number pad 1 to 4 natural events, 0 stops them.
 void FreeplayFrame(bool fg) {
-    enum { EVENT_KEYS = 2, POWER_KEYS = EVENT_KEYS + EVENTS + 1, KEYS = POWER_KEYS + POWERS };
+    enum { EVENT_KEYS = 2, POWER_KEYS = EVENT_KEYS + EVENTS + 1, TREE_KEY = POWER_KEYS + POWERS, KEYS = TREE_KEY + 1 };
     static bool was[KEYS];
     if (!g_on || !oStart || !Game()) return;
     int s = State();
@@ -571,10 +575,12 @@ void FreeplayFrame(bool fg) {
         g_active = g_playing = false;
         Restore();
         RestorePeople();
+        CalderaEffect(true);
+        g_started = -1;
         Log("[freeplay] left");
     }
     for (int i = 0; i < KEYS; i++) {
-        int vk = i == 0 ? VK_F3 : i == 1 ? VK_F4 : i >= POWER_KEYS ? kPowers[i - POWER_KEYS].vk :
+        int vk = i == 0 ? VK_F3 : i == 1 ? VK_F4 : i == TREE_KEY ? 'T' : i >= POWER_KEYS ? kPowers[i - POWER_KEYS].vk :
                  i == POWER_KEYS - 1 ? VK_NUMPAD0 : VK_NUMPAD1 + i - EVENT_KEYS;
         bool down = fg && (GetAsyncKeyState(vk) & 0x8000), press = down && !was[i];
         was[i] = down;
@@ -585,6 +591,7 @@ void FreeplayFrame(bool fg) {
         }
         if (!g_active || s != 7 || SandboxActive()) continue;
         if (i == 1) { g_panel = !g_panel; if (!g_panel) PanelHide(); Log("[freeplay] panel %s", g_panel ? "on" : "off"); }
+        else if (i == TREE_KEY) g_tree = true;
         else if (i >= POWER_KEYS) g_power = i - POWER_KEYS;
         else if (i >= EVENT_KEYS) g_event = i - EVENT_KEYS;     // the last one is CLEAR
     }
@@ -611,7 +618,7 @@ void FreeplayDustLoaded() {
     static const struct { uintptr_t va; const char* bytes; } called[] = {
         { 0x10127b50, "51 8b 44 24 08 8b 00 0f 57 c0 f3 0f 11 04 24" }, { 0x10099640, "56 8b 74 24 08 b9 ?? ?? ?? ?? 8b c6" },
         { 0x100a2640, "56 8b 74 24 08 8b 06 8b 50 04 57 8b f9 8b ce" }, { 0x10035000, "8b 54 24 04 4a 83 fa 09 0f 87 7d 01 00 00" },
-        { 0x1012ace0, "83 ec 10 8d 44 24 04 50 8d 4c 24 0c 51 8d 54 24" }, { 0x1000fd00, "56 8b 74 24 08 8b 16 83 e2 03 33 c0 83 fa 01 7d" },
+        { 0x1000fd00, "56 8b 74 24 08 8b 16 83 e2 03 33 c0 83 fa 01 7d" },
         { 0x10013950, "51 8b 44 24 0c 8b 54 24 08 8b 49 40 50 52" }, { 0x1007c900, "8b 44 24 04 8b 10 8b c2 c1 ea 02" },
         { 0x100b9f90, "83 ec 08 53 55 56 57 8d 71 20" },
         { 0x100a2350, "56 57 8b f9 8b 77 18 8b 47 1c 8b ce 8d 14 81 3b" },

@@ -63,10 +63,10 @@ Press F3 in the main menu and select a map in Challenges. Press F3 again to rest
 |---|---|
 | 1 2 3 4 | Sand, lava, water, plants |
 | Shift, X (tap or hold) | Actions of the selected matter: mountains, calderas, volcanoes, sources, trees, tsunami |
-| 5 6 7 8 | Jellify water, evaporate water, slow fire, bigger sphere |
-| 9 0 - = | Infinite earth, black hole, caldera, inverse caldera |
+| T | Kind of tree: fire, water, explosive |
+| 5 6 7 | Jellify water, evaporate water, bigger sphere |
+| 8 9 0 - | Infinite earth, black hole, caldera, inverse caldera |
 | Number pad 1 2 3 4 | Rain, volcano, caldera, crack |
-| Number pad 5 6 7 | Water source, lava source, tsunami |
 | Number pad 0 | Stop all events |
 | F4 | Hide or show the panel |
 

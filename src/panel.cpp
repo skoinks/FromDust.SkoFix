@@ -3,7 +3,7 @@
 #include "common.h"
 #include <d3d9.h>
 
-enum { MAX_LINES = 40 };
+enum { MAX_LINES = 48 };
 static CRITICAL_SECTION g_cs;
 static bool g_on;
 static PanelLine g_lines[MAX_LINES];
