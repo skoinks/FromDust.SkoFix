@@ -36,8 +36,11 @@ void* HookIAT(HMODULE mod, const char* dll, const char* fn, void* to);
 template <class T> inline T& At(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 
 // ---- gameplay DLL (dustai.win32.f.dll), relocatable ---------------------------
+// Addresses are those of the 27 Feb 2012 build. The Steam version has the 5 Sep 2011 build.
 extern uintptr_t g_dust;                                          // actual base or 0
-inline uintptr_t Dust(uintptr_t va) { return g_dust + (va - 0x10000000); }
+extern bool g_dust2011;
+uintptr_t Dust(uintptr_t va);                                     // 0 if the loaded build lacks it
+inline int Off(int y2012, int y2011) { return g_dust2011 ? y2011 : y2012; }   // field offset
 inline uintptr_t Game() { return g_dust ? At<uintptr_t>(Dust(0x1017a89c)) : 0; }
 
 // ---- features -----------------------------------------------------------------

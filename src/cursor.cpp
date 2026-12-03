@@ -104,7 +104,7 @@ static void Aim(uintptr_t im, uintptr_t ctl, uintptr_t cur, bool input) {
     float mx = input ? At<float>(im + 0x138) : 0, my = input ? At<float>(im + 0x13c) : 0;
     RECT rc;
     if (!GetClientRect(At<HWND>(0x921500), &rc) || rc.right < 64 || rc.bottom < 64) return;
-    V3 t = { At<float>(cur + 0x6d8), At<float>(cur + 0x6dc), 0 };
+    V3 t = { At<float>(cur + Off(0x6d8, 0x6d0)), At<float>(cur + Off(0x6dc, 0x6d4)), 0 };
     t.z = Surface(t);
     bool moved = CameraMoved();
     // Which way is up on screen.
@@ -186,7 +186,7 @@ static void Compute(uintptr_t ui) {
     RECT rc;
     HWND w = At<HWND>(0x921500);
     if (!GetClientRect(w, &rc) || rc.right < 64 || rc.bottom < 64) return;
-    V3 t = { At<float>(cur + 0x6d8), At<float>(cur + 0x6dc), 0 };
+    V3 t = { At<float>(cur + Off(0x6d8, 0x6d0)), At<float>(cur + Off(0x6dc, 0x6d4)), 0 };
     t.z = Surface(t);
     V3 p = Project(t), up = Project({ t.x, t.y, t.z + 1 });
     if (!(p.z > 0.1f)) return;
@@ -221,7 +221,7 @@ static void Compute(uintptr_t ui) {
 }
 
 // ---- the worm --------------------------------------------------------------------
-// KnowledgeCursor (cursor+0x6c4). The carried matter is a separate object.
+// KnowledgeCursor (cursor+6c4, 6bc in 2011). The carried matter is a separate object.
 typedef void(__fastcall* VisT)(uintptr_t, void*, int);
 static VisT oVis;
 static bool g_hide;
@@ -231,12 +231,12 @@ static void __fastcall hVis(uintptr_t self, void* edx, int visible) {
 static void HideWorm(uintptr_t cur, bool hide) {
     static uintptr_t last;
     static int n;
-    auto worm = At<uintptr_t>(cur + 0x6c4);
+    auto worm = At<uintptr_t>(cur + Off(0x6c4, 0x6bc));
     if (!oVis || !worm) return;
     if (hide != g_hide || worm != last || (hide && ++n % 30 == 0)) {
         g_hide = hide;
         last = worm;
-        oVis(worm, nullptr, hide ? 0 : At<uint8_t>(cur + 0x7dc) & 1);
+        oVis(worm, nullptr, hide ? 0 : At<uint8_t>(cur + Off(0x7dc, 0x7d4)) & 1);
     }
 }
 
@@ -246,14 +246,14 @@ static void ShowPointer() {
     auto im = g ? At<uintptr_t>(g + 0x48) : 0, cur = At<uintptr_t>(Dust(0x1018d5d0));
     auto ctl = im ? At<uintptr_t>(im + 0x11c) : 0;
     if (!ctl || !cur) return;
-    bool show = At<uint8_t>(ctl + 0x10) && !At<int>(im + 0x34) && (At<uint8_t>(cur + 0x7dc) & 1);
+    bool show = At<uint8_t>(ctl + 0x10) && !At<int>(im + 0x34) && (At<uint8_t>(cur + Off(0x7dc, 0x7d4)) & 1);
     HideWorm(cur, show && PointerReady());
     if (!show) return;
     if (Virtual() && Alive()) {
         PointerShow(g_vx, g_vsign > 0 ? 1 - g_vy : g_vy);
         return;
     }
-    V3 t = { At<float>(cur + 0x6d8), At<float>(cur + 0x6dc), 0 };
+    V3 t = { At<float>(cur + Off(0x6d8, 0x6d0)), At<float>(cur + Off(0x6dc, 0x6d4)), 0 };
     t.z = Surface(t);
     V3 p = Project(t);
     V3 up = Project({ t.x, t.y, t.z + 1 });

@@ -177,7 +177,7 @@ void RatesDustLoaded() {
     oTurn = (FT)Hook("animal turn", Dust(0x100d7700), "83 ec 34 56 f3 0f 10 0d", 12, (void*)hTurn);
     int n = 0;
     n += Operand("tool trigger ramp", Dust(0x101173b5), "f3 0f 10 25", 4, &c_tenth, 0.1f);
-    n += Operand("keyboard pitch", Dust(0x10117be6), "f3 0f 59 0d", 4, &c_tenth, 0.1f);
+    n += Operand("keyboard pitch", Dust(0x10117be6), g_dust2011 ? "f3 0f 59 05" : "f3 0f 59 0d", 4, &c_tenth, 0.1f);
     n += Operand("absorb per cell", Dust(0x100d9882), "f3 0f 10 0d", 4, &c_tenth, 0.1f);
     n += Operand("pour per cell", Dust(0x100da323), "f3 0f 10 05", 4, &c_half, 0.5f);
     n += Operand("sphere decay", Dust(0x10094505), "f3 0f 59 15", 4, &c_decay, 0.9f);

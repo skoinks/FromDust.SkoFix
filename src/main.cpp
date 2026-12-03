@@ -6,6 +6,7 @@
 
 Config cfg;
 uintptr_t g_dust = 0;
+bool g_dust2011;
 char g_dir[MAX_PATH];
 static char g_ini[MAX_PATH];
 static FILE* g_log;
@@ -174,12 +175,15 @@ static VOID CALLBACK OnDll(ULONG reason, const LdrData* d, PVOID) {
     if (d->Base->Len != sizeof want - 2 || _wcsnicmp(d->Base->Buf, want, d->Base->Len / 2)) return;
     if (reason == 1) {
         auto h = (IMAGE_NT_HEADERS*)((BYTE*)d->DllBase + ((IMAGE_DOS_HEADER*)d->DllBase)->e_lfanew);
-        if (h->FileHeader.TimeDateStamp != 0x4f4b63a8 || h->OptionalHeader.SizeOfImage != 0x1ba000) {
-            Log("[dust] unknown gameplay DLL (%08x), left alone", h->FileHeader.TimeDateStamp);
+        auto stamp = h->FileHeader.TimeDateStamp, size = h->OptionalHeader.SizeOfImage;
+        bool y2012 = stamp == 0x4f4b63a8 && size == 0x1ba000, y2011 = stamp == 0x4e6497b1 && size == 0x1b9000;
+        if (!y2012 && !y2011) {
+            Log("[dust] unknown gameplay DLL (%08x), left alone", stamp);
             return;
         }
+        g_dust2011 = y2011;
         g_dust = (uintptr_t)d->DllBase;
-        Log("[dust] gameplay DLL at %08x", (unsigned)g_dust);
+        Log("[dust] gameplay DLL of %s at %08x", y2011 ? "2011" : "2012", (unsigned)g_dust);
         CutscenesDustLoaded();
         MouseDustLoaded();
         CursorDustLoaded();

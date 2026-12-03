@@ -84,9 +84,11 @@ To uninstall, delete `dinput8.dll` and `FromDust.SkoFix.*`.
 | Version | Status |
 |---|---|
 | Ubisoft Connect | Supported |
-| Steam | Untested |
+| Steam | Supported, except the camera options of the mouse section |
 
-Tested on Windows 10. `From_Dust.exe` SHA-1: `8b9288f81c084853a77b4993a9fd8a968a3198fc`
+The Steam version has the gameplay DLL of September 2011, from before the mouse camera update of February 2012. Edge panning, rotation, fast pan and camera speed are left as the game has them.
+
+Tested on Windows 10. `From_Dust.exe` SHA-1: `8b9288f81c084853a77b4993a9fd8a968a3198fc` (Ubisoft Connect). The Steam one, `7d279a03701649db0a25f2714d60fa7cc352b0d4`, is the same program with a different signature.
 
 ## Reporting issues
 

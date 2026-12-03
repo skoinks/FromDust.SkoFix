@@ -413,9 +413,9 @@ static void __fastcall hSequence(uintptr_t self, void* edx, float dt) {
         if (State() == 7 && cursor) {
             if (!g_ready) {
                 g_ready = true;
-                Log("[freeplay] %u sequences off, level flags %x, layers %x", n, At<unsigned>(At<uintptr_t>(Game() + 0x18) + 0x1c0), At<unsigned>(cursor + 0x7dc));
+                Log("[freeplay] %u sequences off, level flags %x, layers %x", n, At<unsigned>(At<uintptr_t>(Game() + 0x18) + 0x1c0), At<unsigned>(cursor + Off(0x7dc, 0x7d4)));
                 for (int i = 1; i <= 10; i++) ((void(__thiscall*)(uintptr_t, int, int))Dust(0x10035000))(cursor, i, 1);   // may pick up everything
-                Log("[freeplay] layers now %x", At<unsigned>(cursor + 0x7dc));
+                Log("[freeplay] layers now %x", At<unsigned>(cursor + Off(0x7dc, 0x7d4)));
             }
             Powers();
             if (g_tree) NextTree(At<uintptr_t>(Game() + 0x54));

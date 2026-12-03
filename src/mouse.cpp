@@ -70,9 +70,11 @@ static float __cdecl CursorS(uintptr_t controls, float dt) {
     float speed = 0.0125f * powf(16.0f, s - 0.5f);
     return (kStep / CleanDt(dt) * m.cursor * speed - 0.03f) / 0.04f;
 }
+static int g_dtAt = 0x18;            // caller's dt, from the stub
 static __declspec(naked) void CursorStub() {
     __asm {
-        mov eax, [esp + 0x18]   // caller's dt
+        mov eax, g_dtAt
+        mov eax, [esp + eax]
         push eax
         push ecx
         call CursorS            // result in st(0), as the original
@@ -235,7 +237,9 @@ void MouseDustLoaded() {
     if (!IniInt("Mouse", "EdgePan", 1)) Patch("edge pan off", Dust(0x1011ddbf), "0f 85 ec 07 00 00 f3 0f 10 5c 24 60", "90 e9 ec 07 00 00");
     if (!m.enabled) return;
     uintptr_t call = Dust(0x10112714);
-    if (BytesMatch(call, "e8 d7 0a 01 00 d8 4c 24 18 d8 44 24 1c")) {
+    g_dtAt = Off(0x18, 0x20);
+    if (BytesMatch(call, g_dust2011 ? "e8 ?? ?? ?? ?? d8 4c 24 14" : "e8 ?? ?? ?? ?? d8 4c 24 18 d8 44 24 1c") &&
+        call + 5 + At<int32_t>(call + 1) == Dust(0x101231f0)) {
         int32_t rel = (int32_t)((uintptr_t)CursorStub - (call + 5));
         WriteMem(call + 1, &rel, 4);
         Log("[mouse] cursor response ok");
@@ -248,7 +252,9 @@ void MouseDustLoaded() {
         Log("[mouse] terrain drag %s", ok ? "off" : "differs, skipped");
     }
     if (!m.snap) {   // detection stays, prompts use it
-        Patch("snap pull", Dust(0x10114176), "e8 15 e2 ff ff f3 0f 10 86 70 01 00 00", "83 c4 10 90 90");
+        auto pull = Dust(0x10114176);
+        if (pull && pull + 5 + At<int32_t>(pull + 1) == Dust(0x10112390))
+            Patch("snap pull", pull, "e8 ?? ?? ?? ?? f3 0f 10 86 70 01 00 00", "83 c4 10 90 90");
         Patch("snap hold", Dust(0x101141a8), "74 33 a1", "eb");
     }
     if (!m.lag && !IniInt("Mouse", "NormalCursor", 1)) Patch("breath lag", Dust(0x1009041f), "72 03 0f 28 fa 0f 2f fa", "90 90");
@@ -260,7 +266,7 @@ void MouseDustLoaded() {
         Patch("edge ease-in", Dust(0x1011e163), "f3 0f 59 35 ?? ?? ?? ?? f3 0f 58 f3", "0f 28 f5 f3 0f 5c f3 90");
         CallAt("edge top", Dust(0x1011df47), "f3 0f 59 25", (void*)EdgeTop, 8);
     }
-    if (m.rawCamera) {
+    if (m.rawCamera && !g_dust2011) {   // the 2011 build has neither, and a different camera mouse
         Patch("camera axis snap", Dust(0x101177a4), "76 26 f3 0f 10 1d", "eb");
         oCam = (CamT)Hook("camera mouse", Dust(0x10117680), "83 ec 30 f3 0f 10 05 ?? ?? ?? ?? 56", 11, (void*)hCam);
     }
