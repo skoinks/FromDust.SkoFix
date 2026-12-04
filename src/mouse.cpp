@@ -257,7 +257,7 @@ void MouseDustLoaded() {
             Patch("snap pull", pull, "e8 ?? ?? ?? ?? f3 0f 10 86 70 01 00 00", "83 c4 10 90 90");
         Patch("snap hold", Dust(0x101141a8), "74 33 a1", "eb");
     }
-    if (!m.lag && !IniInt("Mouse", "NormalCursor", 1)) Patch("breath lag", Dust(0x1009041f), "72 03 0f 28 fa 0f 2f fa", "90 90");
+    if (!m.lag && (g_dust2011 || !IniInt("Mouse", "NormalCursor", 1))) Patch("breath lag", Dust(0x1009041f), "72 03 0f 28 fa 0f 2f fa", "90 90");
     if (m.edgeFix) {
         CallAt("edge right", Dust(0x1011de22), "0f 28 d5 f3 0f 5c d0", (void*)EdgeRight, 7);
         CallAt("edge left", Dust(0x1011de8a), "f3 0f 59 1d", (void*)EdgeLeft, 8);

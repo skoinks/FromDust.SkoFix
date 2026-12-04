@@ -320,6 +320,14 @@ void CursorInit() {
 
 void CursorDustLoaded() {
     g_bad = false;
+    g_on = IniInt("Mouse", "ScreenSpaceCursor", 1);
+    g_normal = IniInt("Mouse", "NormalCursor", 1);
+    // The 2011 camera pans after the game's own ground cursor; moving that from the screen makes it
+    // pan on its own. Keep the game's cursor and the worm there.
+    if (g_dust2011 && (g_on || g_normal)) {
+        g_on = g_normal = 0;
+        Log("[cursor] 2011 build: screen-space cursor and normal cursor off");
+    }
     if (!g_normal && !IniInt("Mouse", "BreathIdle", 1))
         Patch("breath idle", Dust(0x10090363), "8d 41 44 50 e8", "eb 1e");
     if (!g_on && !g_normal) return;
