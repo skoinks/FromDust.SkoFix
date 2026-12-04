@@ -130,10 +130,19 @@ static void CallAt(const char* name, uintptr_t va, const char* expect, void* stu
 typedef void(__fastcall* CamT)(uintptr_t, void*);
 static CamT oCam;
 static void __fastcall hCam(uintptr_t im, void* edx) {
+    float pitch = At<float>(im + 0x12c);
     oCam(im, edx);
     float dt = CleanDt(At<float>(0x92975c));
     At<float>(im + 0x130) *= kStep / dt * m.camera;   // multiplied by dt again
-    At<float>(im + 0x134) *= 0.327f * m.camera;       // applied twice; matches yaw
+    if (!g_dust2011) {
+        At<float>(im + 0x134) *= 0.327f * m.camera;   // applied twice; matches yaw
+        return;
+    }
+    // 2011: the pitch (+12c, -1..1) is moved here by +134.
+    float step = At<float>(im + 0x134);
+    if (step == 0 || m.camera == 1) return;
+    float p = pitch + step * m.camera;
+    At<float>(im + 0x12c) = p < -1 ? -1 : p > 1 ? 1 : p;
 }
 
 // ---- zoom ------------------------------------------------------------------------------
@@ -257,7 +266,7 @@ void MouseDustLoaded() {
             Patch("snap pull", pull, "e8 ?? ?? ?? ?? f3 0f 10 86 70 01 00 00", "83 c4 10 90 90");
         Patch("snap hold", Dust(0x101141a8), "74 33 a1", "eb");
     }
-    if (!m.lag && (g_dust2011 || !IniInt("Mouse", "NormalCursor", 1))) Patch("breath lag", Dust(0x1009041f), "72 03 0f 28 fa 0f 2f fa", "90 90");
+    if (!m.lag && !IniInt("Mouse", "NormalCursor", 1)) Patch("breath lag", Dust(0x1009041f), "72 03 0f 28 fa 0f 2f fa", "90 90");
     if (m.edgeFix) {
         CallAt("edge right", Dust(0x1011de22), "0f 28 d5 f3 0f 5c d0", (void*)EdgeRight, 7);
         CallAt("edge left", Dust(0x1011de8a), "f3 0f 59 1d", (void*)EdgeLeft, 8);
@@ -266,8 +275,8 @@ void MouseDustLoaded() {
         Patch("edge ease-in", Dust(0x1011e163), "f3 0f 59 35 ?? ?? ?? ?? f3 0f 58 f3", "0f 28 f5 f3 0f 5c f3 90");
         CallAt("edge top", Dust(0x1011df47), "f3 0f 59 25", (void*)EdgeTop, 8);
     }
-    if (m.rawCamera && !g_dust2011) {   // the 2011 build has neither, and a different camera mouse
-        Patch("camera axis snap", Dust(0x101177a4), "76 26 f3 0f 10 1d", "eb");
+    if (m.rawCamera) {
+        if (!g_dust2011) Patch("camera axis snap", Dust(0x101177a4), "76 26 f3 0f 10 1d", "eb");   // not in 2011
         oCam = (CamT)Hook("camera mouse", Dust(0x10117680), "83 ec 30 f3 0f 10 05 ?? ?? ?? ?? 56", 11, (void*)hCam);
     }
 }

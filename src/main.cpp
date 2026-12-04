@@ -186,6 +186,7 @@ static VOID CALLBACK OnDll(ULONG reason, const LdrData* d, PVOID) {
         Log("[dust] gameplay DLL of %s at %08x", y2011 ? "2011" : "2012", (unsigned)g_dust);
         CutscenesDustLoaded();
         MouseDustLoaded();
+        Camera2011DustLoaded();
         CursorDustLoaded();
         FrameDustLoaded();
         RatesDustLoaded();

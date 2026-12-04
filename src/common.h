@@ -75,6 +75,8 @@ void RatesDustLoaded();
 void RatesPreFrame();
 void FrameDustLoaded();
 extern bool g_rotateInPlace;                                      // the camera does not turn around the cursor
+void Camera2011DustLoaded();                                      // after MouseDustLoaded, before CursorDustLoaded
+extern bool g_cam2011;                                            // the 2011 camera is panned by camera2011.cpp
 extern volatile int g_panned;
 void __cdecl PanPointer(float* out);
 void EditorInit();

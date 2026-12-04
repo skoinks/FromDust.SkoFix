@@ -322,11 +322,11 @@ void CursorDustLoaded() {
     g_bad = false;
     g_on = IniInt("Mouse", "ScreenSpaceCursor", 1);
     g_normal = IniInt("Mouse", "NormalCursor", 1);
-    // The 2011 camera pans after the game's own ground cursor; moving that from the screen makes it
-    // pan on its own. Keep the game's cursor and the worm there.
-    if (g_dust2011 && (g_on || g_normal)) {
+    // The 2011 camera follows the game's ground cursor unless camera2011.cpp took it over; moving
+    // that cursor from the screen would make it pan on its own.
+    if (g_dust2011 && !g_cam2011 && g_on) {
         g_on = g_normal = 0;
-        Log("[cursor] 2011 build: screen-space cursor and normal cursor off");
+        Log("[cursor] 2011 build without the mouse camera: screen-space cursor and normal cursor off");
     }
     if (!g_normal && !IniInt("Mouse", "BreathIdle", 1))
         Patch("breath idle", Dust(0x10090363), "8d 41 44 50 e8", "eb 1e");
@@ -345,6 +345,25 @@ void CursorDustLoaded() {
     *(int32_t*)(b + 1) = (int32_t)((uintptr_t)AddStub - (Dust(0x10112a48) + 5));
     WriteMem(Dust(0x10112a48), b, 8);
     Log("[cursor] screen-space cursor ok");
+}
+
+// The pointer on screen, 0..1 with y down: its own place, or the target's.
+bool CursorScreen(float* x, float* y) {
+    if (!g_on || g_bad) return false;
+    if (Virtual() && Alive()) {
+        *x = g_vx;
+        *y = g_vsign > 0 ? 1 - g_vy : g_vy;
+        return true;
+    }
+    auto cur = At<uintptr_t>(Dust(0x1018d5d0));
+    if (!cur) return false;
+    V3 t = { At<float>(cur + Off(0x6d8, 0x6d0)), At<float>(cur + Off(0x6dc, 0x6d4)), 0 };
+    t.z = Surface(t);
+    V3 p = Project(t), up = Project({ t.x, t.y, t.z + 1 });
+    if (!(p.z > 0.1f)) return false;
+    *x = p.x;
+    *y = up.y > p.y ? 1 - p.y : p.y;
+    return true;
 }
 
 // Gives the pan code the place of the pointer instead of the target's.
