@@ -98,12 +98,37 @@ static void Pan(uintptr_t cam, float dt) {
     g_panned = 1;
 }
 
+// For two seconds of play after a map starts (+40 counts them) the centre glides from +15c to the
+// ground cursor, which the screen-space cursor keeps moving. Ends the glide at once instead: centre
+// on the cursor and mark it done, as the game does at its end.
+static void Arrive(uintptr_t cam) {
+    if (!(At<float>(cam + 0x40) < 2.0f)) return;
+    auto g = Game();
+    auto im = g ? At<uintptr_t>(g + 0x48) : 0;
+    auto ctl = im ? At<uintptr_t>(im + 0x11c) : 0;
+    auto scene = g ? At<uintptr_t>(g + 0x64) : 0, view = g ? At<uintptr_t>(g + 0x44) : 0;
+    auto cur = At<uintptr_t>(Dust(0x1018d5d0));
+    if (!ctl || !scene || !view || !cur) return;
+    // When the game would run it.
+    if (!At<uint8_t>(ctl + 0x10) || !At<uint8_t>(ctl + 0x13) || At<uint8_t>(ctl + 0x14)) return;
+    auto player = At<uintptr_t>(scene + 0x3ac);
+    if ((player && At<int>(player) >= 0) || At<float>(view + 0x1844) > 0) return;
+    V3 t = At<V3>(cur + 0x6d0);
+    At<V3>(cam + 0x10) = t;
+    At<V3>(cam + 0x28) = t;
+    At<V3>(cam + 0x15c) = t;
+    At<float>(cam + 0x16c) = 0;
+    At<float>(cam + 0x40) = 2.0f;
+    Log("[camera] arrival at %.1f %.1f", t.x, t.y);
+}
+
 typedef void(__fastcall* PanT)(uintptr_t, void*, float);
 static PanT oPan;
 static bool g_bad;
 static void __fastcall hPan(uintptr_t cam, void* edx, float dt) {
     if (!g_bad) {
         __try {
+            Arrive(cam);
             Pan(cam, dt);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             g_bad = true;
